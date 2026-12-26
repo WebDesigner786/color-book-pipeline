@@ -1,6 +1,6 @@
 # Personalised colouring book pipeline (demo)
 
-A demo by a computer science student; not client work. The code was written by Claude Code, an AI coding tool.
+A demo project by Muhammad Abdullah, a computer science student at NUST, Islamabad. Not client work.
 
 Copyright 2026 Muhammad Abdullah, all rights reserved, shown for viewing and evaluation only ([LICENSE](LICENSE)); the
 bundled Andika font stays under its own [OFL licence](assets/fonts/OFL.txt).
