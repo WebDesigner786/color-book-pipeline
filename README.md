@@ -1,6 +1,9 @@
 # Personalised colouring book pipeline (demo)
 
-A demo built with Claude Code by a computer science student; not client work.
+A demo by a computer science student; not client work. The code was written by Claude Code, an AI coding tool.
+
+Copyright 2026 Muhammad Abdullah, all rights reserved, shown for viewing and evaluation only ([LICENSE](LICENSE)); the
+bundled Andika font stays under its own [OFL licence](assets/fonts/OFL.txt).
 
 A shop sells a personalised colouring book. When an order is paid, this program makes a print-ready interior and
 cover PDF with the child's avatar, sends them to the Lulu printing service, saves the tracking number and marks
@@ -19,7 +22,7 @@ Needs Node.js 22.18 or newer (built and tested on 24).
 ```
 npm install
 npm run demo        # the whole flow, about 5 seconds
-npm test            # 39 automated tests, about 1 minute
+npm test            # 47 automated tests, about 1 minute
 npm run samples     # remake the sample PDFs and pictures
 npm run typecheck
 ```
@@ -32,7 +35,8 @@ npm run typecheck
 - **One book per order line.** A unique key in the database; repeated, ten-at-once and out-of-order webhooks do
   not make a second book. Before creating a print job it first looks for one with the same reference.
 - **Failures.** Retries with growing gaps, a "dead" state after 6 tries, an alert written to a file (nothing is
-  sent), and `npm run jobs -- retry <key>`.
+  sent; if the file cannot be written, the job is logged), and `npm run jobs -- retry <key>`. A retry after a
+  refused PDF makes, uploads and checks the files again.
 - **The book.** 24 original story pages drawn in code, each followed by a blank back, plus title and dedication
   pages: 52 pages. Ten hair styles, three glasses choices, four outfits.
 - **Print sizes.** US Letter 8.5 x 11 in, 0.125 in bleed, 0.5 in safety margin (0.75 in on the bound side),
@@ -48,6 +52,9 @@ npm run typecheck
 - **The shop page is not built**: the form where a customer picks the avatar (with a preview) still has to be
   added to the Shopify theme.
 - Alerts are not emailed. There is no admin screen; a rejected order is corrected by hand.
+- **Changes after payment are not applied.** `orders/updated` is ignored with no alert, so an address corrected
+  after payment still prints as first ordered. `refunds/create` and `orders/edited` raise an alert but do not
+  stop or change the book. A person has to act.
 - Each order line is its own print job, so two books in one order ship separately.
 - Only one product (US Letter, black and white, paperback). Coil binding, often liked for colouring, is not built.
 - Photo-to-line-art is not built: see [docs/photo-option.md](docs/photo-option.md).

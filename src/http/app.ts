@@ -83,6 +83,22 @@ function shopify(deps: AppDeps, request: IncomingMessage, body: Buffer): Reply {
     return [200, { ok: true, stopped }];
   }
 
+  if (topic === 'refunds/create' || topic === 'orders/edited') {
+    const refund = topic === 'refunds/create';
+    const id = refund ? payload.order_id : (payload.order_edit as { order_id?: unknown } | undefined)?.order_id;
+    if (!store.intake(delivery, [], now()).duplicate) {
+      for (const job of store.liveJobs(`gid://shopify/Order/${id}`)) {
+        alerts.raise({
+          order: job.order_name || job.order_gid,
+          job: job.key,
+          problem: refund ? 'A refund was made after payment; the book is not stopped' : 'The order was edited after payment; the book is not changed',
+          todo: 'If it should not print as ordered, cancel the order in Shopify, and the print job in Lulu if one exists.',
+        });
+      }
+    }
+    return [200, { ok: true }];
+  }
+
   if (topic !== 'orders/paid') return [200, { ok: true, ignored: 'This topic is not used' }];
   let result;
   try {

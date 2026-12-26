@@ -58,6 +58,7 @@ export class JobStore {
     this.db.exec(`
       PRAGMA journal_mode = WAL;
       PRAGMA busy_timeout = 5000;
+      PRAGMA secure_delete = ON;
       CREATE TABLE IF NOT EXISTS jobs (
         key TEXT PRIMARY KEY, order_gid TEXT NOT NULL, order_name TEXT NOT NULL, line_item_gid TEXT NOT NULL,
         quantity INTEGER NOT NULL, state TEXT NOT NULL, failed_state TEXT, attempts INTEGER NOT NULL DEFAULT 0,
@@ -174,11 +175,29 @@ export class JobStore {
       .run(now, printJobId, externalId).changes > 0;
   }
 
-  /** Puts a dead job back where it failed. A submit step still looks for an existing print job first. */
+  /**
+   * Puts a dead job back where it failed. A submit step still looks for an existing print job first.
+   * A job that failed while its PDFs were being checked starts again from the render, so the files are
+   * made, uploaded and checked anew. That needs the personal data, so it is refused after a delete.
+   */
   retryDead(key: string, now: number): boolean {
     return this.db.prepare(`
-      UPDATE jobs SET state = failed_state, failed_state = NULL, attempts = 0, polls = 0, next_run_at = ?, closed_at = NULL, reason = NULL
-      WHERE key = ? AND state = 'dead' AND failed_state IS NOT NULL`).run(now, key).changes === 1;
+      UPDATE jobs SET state = CASE WHEN failed_state IN ('rendered','validating') THEN 'queued' ELSE failed_state END,
+        interior_validation = CASE WHEN failed_state IN ('rendered','validating') THEN NULL ELSE interior_validation END,
+        cover_validation = CASE WHEN failed_state IN ('rendered','validating') THEN NULL ELSE cover_validation END,
+        failed_state = NULL, attempts = 0, polls = 0, next_run_at = ?, closed_at = NULL, reason = NULL
+      WHERE key = ? AND state = 'dead' AND failed_state IS NOT NULL
+        AND (child IS NOT NULL OR failed_state NOT IN ('queued','rendered','validating'))`).run(now, key).changes === 1;
+  }
+
+  /** Jobs whose personal data is gone: none of them may still have files. */
+  keysWithoutData(): string[] {
+    return (this.db.prepare('SELECT key FROM jobs WHERE child IS NULL').all() as Array<{ key: string }>).map((r) => r.key);
+  }
+
+  /** Jobs of an order that may still be printed or have been. */
+  liveJobs(orderGid: string): Job[] {
+    return this.db.prepare(`SELECT * FROM jobs WHERE order_gid = ? AND state NOT IN ('cancelled','rejected')`).all(orderGid) as unknown as Job[];
   }
 
   /** Removes personal data from finished jobs. The key stays, so a late webhook still cannot make a second book. */
@@ -187,7 +206,7 @@ export class JobStore {
       'closedBefore' in where ? ['closed_at IS NOT NULL AND closed_at < ?', [where.closedBefore]]
       : 'orderGid' in where ? ['order_gid = ?', [where.orderGid]]
       : ['1 = 1', []];
-    return this.transaction(() => {
+    const redacted = this.transaction(() => {
       const keys = (this.db.prepare(`SELECT key FROM jobs WHERE (${sql}) AND (child IS NOT NULL OR shipping IS NOT NULL)`).all(...args) as Array<{ key: string }>).map((r) => r.key);
       this.db.prepare(`
         UPDATE jobs SET child = NULL, shipping = NULL,
@@ -195,5 +214,8 @@ export class JobStore {
         WHERE ${sql}`).run(...args);
       return keys;
     });
+    // secure_delete overwrites the database file; the write-ahead log still holds old copies until emptied.
+    if (redacted.length) this.db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
+    return redacted;
   }
 }

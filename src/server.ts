@@ -28,6 +28,9 @@ const worker = new Worker({
   options: { ...DEFAULTS, contactEmail: config.shop.contactEmail, shippingLevel: config.lulu.shippingLevel },
 });
 
+// Removes any PDFs a crash left behind after their data was deleted.
+worker.purge();
+
 createApp({
   store,
   files,

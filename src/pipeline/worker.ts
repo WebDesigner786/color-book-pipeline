@@ -87,11 +87,14 @@ export class Worker {
     return true;
   }
 
-  /** Deletes PDFs and personal data some time after a job is finished. */
+  /**
+   * Deletes PDFs and personal data some time after a job is finished, and any PDFs left behind
+   * by a crash in the middle of a delete.
+   */
   purge(): number {
     const { store, files, now, options } = this.deps;
     const keys = store.redact({ closedBefore: now() - options.retentionMs });
-    for (const key of keys) files.remove(key);
+    for (const key of store.keysWithoutData()) files.remove(key);
     return keys.length;
   }
 
@@ -174,11 +177,13 @@ export class Worker {
       throw new Fatal(`Lulu's cover size (${dims.width} x ${dims.height} pt) does not match the expected size`);
     }
     const cover = await buildCover(child, SPEC, dims);
-    this.move(job, 'rendered', {
+    const saved = this.move(job, 'rendered', {
       pages: interior.pages,
       interior_sha: files.put(job.key, 'interior.pdf', interior.bytes),
       cover_sha: files.put(job.key, 'cover.pdf', cover.bytes),
     });
+    // A privacy delete that arrived during the render has already run: these files must not stay.
+    if (!saved && this.deps.store.get(job.key)?.child === null) files.remove(job.key);
   }
 
   private async askValidation(job: Job): Promise<void> {

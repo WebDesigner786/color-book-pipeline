@@ -24,8 +24,14 @@ export class FileOutbox implements AlertSink {
     mkdirSync(dirname(file), { recursive: true });
   }
 
+  /** Never throws: a lost alert must not fail the webhook or stop the worker. */
   raise(alert: Omit<Alert, 'at'>): void {
-    appendFileSync(this.file, `${JSON.stringify({ at: new Date(this.now()).toISOString(), ...alert })}\n`);
+    try {
+      mkdirSync(dirname(this.file), { recursive: true });
+      appendFileSync(this.file, `${JSON.stringify({ at: new Date(this.now()).toISOString(), ...alert })}\n`);
+    } catch (e) {
+      console.error(`alert not written for job ${alert.job} (order ${alert.order}): ${(e as Error).message}`);
+    }
   }
 
   all(): Alert[] {
