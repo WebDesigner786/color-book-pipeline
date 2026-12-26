@@ -28,8 +28,17 @@ const worker = new Worker({
   options: { ...DEFAULTS, contactEmail: config.shop.contactEmail, shippingLevel: config.lulu.shippingLevel },
 });
 
-// Removes any PDFs a crash left behind after their data was deleted.
-worker.purge();
+// Deletes what is past its keeping time, and any PDFs a crash left behind after their data was deleted.
+// A locked file must not stop the server: the next hour tries again.
+function sweep(): void {
+  try {
+    worker.purge();
+  } catch (e) {
+    console.error('sweep:', (e as Error).message);
+  }
+}
+sweep();
+setInterval(sweep, 60 * 60 * 1000);
 
 createApp({
   store,
@@ -53,7 +62,6 @@ setInterval(async () => {
   busy = true;
   try {
     await worker.drain(20);
-    worker.purge();
   } catch (e) {
     console.error('worker:', (e as Error).message);
   } finally {
